@@ -19,9 +19,15 @@ function buildApp(): express.Application {
   const app = express();
 
   // cors first so body-parser errors (e.g. 413) still carry CORS headers
-  app.use(cors({ exposedHeaders: [COMPATIBILITY_CHECK_HEADER] }));
+  app.use(
+    cors({
+      exposedHeaders: [COMPATIBILITY_CHECK_HEADER],
+      // let browsers cache preflight responses (chrome caps this at 2h)
+      maxAge: 7200,
+    }),
+  );
   app.use(urlencoded({ extended: true }));
-  // Fork change (charachorder): high wpm → large keySpacing/keyDuration arrays,
+  // Fork change (charachorder): high wpm → large result/event log bodies,
   // default 100kb limit rejects results
   app.use(json({ limit: "10mb" }));
   app.use(helmet());

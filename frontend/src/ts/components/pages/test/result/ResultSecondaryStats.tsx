@@ -1,23 +1,25 @@
 import { getFunbox } from "@monkeytype/funbox";
 import { isSafeNumber, roundTo2 } from "@monkeytype/util/numbers";
+import { Link } from "@tanstack/solid-router";
 import {
   createMemo,
   createResource,
-  createSignal,
   For,
   JSXElement,
   Show,
+  Suspense,
 } from "solid-js";
 
-import Ape from "../../../../ape";
-import { useTagsLiveQuery } from "../../../../collections/tags";
+import { isAuthenticated } from "../../../../auth/state";
 import { getConfig } from "../../../../config/store";
-import QuotesController, {
-  Quote,
-} from "../../../../controllers/quotes-controller";
-import { navigate } from "../../../../controllers/route-controller";
-import * as DB from "../../../../db";
-import { getFormatting, isAuthenticated } from "../../../../states/core";
+import { Quote } from "../../../../constants/quotes";
+import { createTrigger } from "../../../../hooks/createTrigger";
+import { getTags } from "../../../../queries/tags";
+import {
+  isQuoteFavorite,
+  setQuoteFavorite,
+  getUserData,
+} from "../../../../queries/user";
 import { showEditResultTagsModal } from "../../../../states/edit-result-tags";
 import { hideLoaderBar, showLoaderBar } from "../../../../states/loader-bar";
 import { addNotificationWithLevel } from "../../../../states/notifications";
@@ -28,10 +30,15 @@ import {
 } from "../../../../states/quote-rate";
 import { showQuoteReportModal } from "../../../../states/quote-report";
 import { ResultDetails, resultState } from "../../../../states/result";
-import { getSnapshot } from "../../../../states/snapshot";
 import { CompletedResult } from "../../../../states/test";
+import { getTimeTodayString } from "../../../../test/today-tracker";
 import { cn } from "../../../../utils/cn";
 import { secondsToString } from "../../../../utils/date-and-time";
+import {
+  formatPercentage,
+  formatRank,
+  formatTypingSpeed,
+} from "../../../../utils/format";
 import { getLanguageDisplayString } from "../../../../utils/strings";
 import { AnimeShow } from "../../../common/anime";
 import { Balloon } from "../../../common/Balloon";
@@ -44,12 +51,11 @@ type Props = {
 };
 
 export function ResultSecondaryStats(props: Props): JSXElement {
-  const format = () => getFormatting();
   const decimals = () => getConfig.alwaysShowDecimalPlaces;
 
   const consistencyBalloon = (): string =>
     decimals()
-      ? format().percentage(props.result.keyConsistency, {
+      ? formatPercentage(props.result.keyConsistency, {
           showDecimalPlaces: true,
           suffix: " key",
         })
@@ -90,7 +96,9 @@ export function ResultSecondaryStats(props: Props): JSXElement {
         <div class="text-main" data-ui-element="resultStatValue">
           <Lines lines={testType()} />
         </div>
-        <Tags />
+        <Suspense>
+          <Tags />
+        </Suspense>
       </div>
       <Show when={other().length > 0}>
         <div data-ui-element="resultStat">
@@ -108,7 +116,7 @@ export function ResultSecondaryStats(props: Props): JSXElement {
           class={cn("text-[2em] leading-[1em] text-main", mobileBalloonClass)}
           text={speedBalloon(props.result.rawWpm)}
         >
-          {format().typingSpeed(props.result.rawWpm)}
+          {formatTypingSpeed(props.result.rawWpm)}
         </Balloon>
       </div>
       <div data-ui-element="resultStat">
@@ -130,7 +138,7 @@ export function ResultSecondaryStats(props: Props): JSXElement {
           class={cn("text-[2em] leading-[1em] text-main", mobileBalloonClass)}
           text={consistencyBalloon()}
         >
-          {format().percentage(props.result.consistency)}
+          {formatPercentage(props.result.consistency)}
         </Balloon>
       </div>
       <div data-ui-element="resultStat">
@@ -141,10 +149,12 @@ export function ResultSecondaryStats(props: Props): JSXElement {
           text={timeBalloon()}
         >
           <div>{timeText()}</div>
-          <div class={timeNoteClass}>
+          <div class={timeNoteClass} data-ui-element="resultStatSubValue">
             {afkPercent() > 0 ? `${afkPercent()}% afk` : ""}
           </div>
-          <div class={timeNoteClass}>{resultState.timeToday}</div>
+          <div class={timeNoteClass} data-ui-element="resultStatSubValue">
+            {getTimeTodayString()}
+          </div>
         </Balloon>
       </div>
 
@@ -154,24 +164,28 @@ export function ResultSecondaryStats(props: Props): JSXElement {
         class="max-w-52 whitespace-nowrap"
       >
         <div class="text-sub">daily leaderboard</div>
-        <Balloon
-          data-ui-element="resultStatValue"
-          text="Show daily leaderboard"
-          class={cn(
-            "text-[2em] leading-[1em] text-main",
-            mobileBalloonClass,
-            "cursor-pointer",
-          )}
-          onClick={() => {
-            void navigate(
-              `/leaderboards?type=daily&language=${props.result.language}&mode2=${props.result.mode2}&goToUserPage=true`,
-            );
+        <Link
+          to="/leaderboards"
+          search={{
+            type: "daily",
+            language: props.result.language,
+            mode2: props.result.mode2,
+            goToUserPage: true,
           }}
         >
-          {format().rank(resultState.dailyLeaderboardRank, {
-            fallback: "",
-          })}
-        </Balloon>
+          <Balloon
+            data-ui-element="resultStatValue"
+            text="Show daily leaderboard"
+            class={cn(
+              "block text-[2em] leading-[1em] text-main",
+              mobileBalloonClass,
+            )}
+          >
+            {formatRank(resultState.dailyLeaderboardRank, {
+              fallback: "",
+            })}
+          </Balloon>
+        </Link>
       </AnimeShow>
 
       <Show when={resultState.details?.quote}>
@@ -201,9 +215,8 @@ function Lines(props: { lines: string[] }): JSXElement {
 }
 
 function Tags(): JSXElement {
-  const userTags = useTagsLiveQuery();
   const tagNames = createMemo(
-    () => new Map((userTags() ?? []).map((t) => [t._id, t.name])),
+    () => new Map(getTags().map((t) => [t._id, t.name])),
   );
 
   const openEditModal = (): void => {
@@ -273,11 +286,11 @@ function QuoteSource(props: { quote: Quote }): JSXElement {
 }
 
 function QuoteButtons(props: { quote: Quote }): JSXElement {
-  // favorites live in the non-reactive DB snapshot, bumped after each toggle
-  const [favoritesVersion, setFavoritesVersion] = createSignal(0);
+  // favorites live in the cached user, refreshed after each toggle
+  const [trackFavorites, refreshFavorites] = createTrigger();
   const isFavorite = (): boolean => {
-    favoritesVersion();
-    return QuotesController.isQuoteFavorite(props.quote);
+    trackFavorites();
+    return isQuoteFavorite(props.quote);
   };
   // fills quoteStats() in states/quote-rate, which the rate modal also updates
   // keyed on the details too, since restart clears stats and a repeated quote is the same object.
@@ -289,7 +302,7 @@ function QuoteButtons(props: { quote: Quote }): JSXElement {
 
   const isRated = (): boolean =>
     isSafeNumber(
-      getSnapshot()?.quoteRatings?.[props.quote.language]?.[props.quote.id],
+      getUserData()?.quoteRatings?.[props.quote.language]?.[props.quote.id],
     );
 
   const rating = (): string => {
@@ -298,35 +311,25 @@ function QuoteButtons(props: { quote: Quote }): JSXElement {
   };
 
   const toggleFavorite = async (): Promise<void> => {
-    const dbSnapshot = DB.getSnapshot();
-    if (!dbSnapshot) return;
-    const language = props.quote.language;
-    const quoteId = props.quote.id.toString();
+    if (getUserData() === undefined) return;
     const remove = isFavorite();
 
     showLoaderBar();
-    const response = remove
-      ? await Ape.users.removeQuoteFromFavorites({
-          body: { language, quoteId },
-        })
-      : await Ape.users.addQuoteToFavorites({ body: { language, quoteId } });
+    const { error } = await setQuoteFavorite({
+      language: props.quote.language,
+      quoteId: props.quote.id.toString(),
+      favorite: !remove,
+    });
     hideLoaderBar();
-
-    addNotificationWithLevel(
-      response.body.message,
-      response.status === 200 ? "success" : "error",
-    );
-    if (response.status !== 200) return;
-
-    if (remove) {
-      const list = dbSnapshot.favoriteQuotes?.[language];
-      list?.splice(list.indexOf(quoteId), 1);
+    if (error !== null) {
+      addNotificationWithLevel(error.message, "error");
     } else {
-      dbSnapshot.favoriteQuotes ??= {};
-      dbSnapshot.favoriteQuotes[language] ??= [];
-      dbSnapshot.favoriteQuotes[language]?.push(quoteId);
+      addNotificationWithLevel(
+        remove ? "Quote removed from favorites" : "Quote added to favorites",
+        "success",
+      );
     }
-    setFavoritesVersion((v) => v + 1);
+    refreshFavorites();
   };
 
   return (

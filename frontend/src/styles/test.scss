@@ -37,7 +37,9 @@
   }
 
   .inputWordsContainer {
-    position: relative;
+    position: absolute;
+    top: 0;
+    height: 100%;
     &.withAnimation {
       transition: all 0.25s ease;
     }
@@ -54,7 +56,8 @@
   }
 }
 
-#words {
+// every Words, at the specificity of the test page's #words
+:is(#words, [data-ui-element="words"]) {
   height: fit-content;
   padding-bottom: 0.5em; // to account for hints of the bottom line
   display: flex;
@@ -148,22 +151,6 @@
         opacity: 0.5;
       }
     }
-    & .hints hint {
-      position: absolute;
-      bottom: -1.1em;
-      color: var(--correct-letter-color);
-      animation: var(--correct-letter-animation);
-      line-height: initial;
-      font-size: 0.75em;
-      text-shadow: none;
-      padding: 1px;
-      left: 0;
-      opacity: 0.5;
-      text-align: center;
-      display: grid;
-      justify-content: center;
-      transform: translate(-50%);
-    }
   }
 
   &.tape {
@@ -180,19 +167,11 @@
   &.rightToLeftTest {
     //flex-direction: row-reverse; // no need for hacking 😉, CSS fully support right-to-left languages
     direction: rtl;
-
-    .wordRtl {
-      unicode-bidi: bidi-override;
-    }
   }
   &.joiningScript {
     .word {
       overflow-wrap: anywhere;
       padding-bottom: 0.05em; // compensate for letter border
-
-      .hints {
-        overflow-wrap: initial;
-      }
 
       letter {
         display: inline;
@@ -217,13 +196,16 @@
         color: var(--correct-letter-color);
         animation: var(--correct-letter-animation);
       }
-      & .hints hint {
-        display: none;
-      }
-
       &.error {
         border-bottom: 2px solid transparent;
+        text-shadow: none;
       }
+    }
+    // typed words don't reveal missed letters. :where keeps the specificity
+    // low, so the highlight modes below still win for typed words
+    &:where(:not(.highlight-off)) .word.typed letter {
+      color: var(--correct-letter-color);
+      animation: var(--correct-letter-animation);
     }
     // &.highlight-word {
     //   .word.typed.error,
@@ -268,6 +250,10 @@
     --untyped-letter-color: var(--main-color);
     --incorrect-letter-color: var(--colorful-error-color);
     --extra-letter-color: var(--colorful-error-extra-color);
+    // blind resets the error border; outranks the flipped error border below
+    &.blind .word.error {
+      border-bottom: 2px solid transparent;
+    }
   }
 
   &.highlight-off {
@@ -396,36 +382,27 @@
   &.typed-effect-dots {
     /* transform already typed letters into appropriately colored dots */
 
-    &:not(.joiningScript) .word,
-    &.joiningScript .word.broken-joining {
-      letter {
-        position: relative;
-        display: inline-block;
-        &::after {
-          content: "";
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 1em;
-          aspect-ratio: 1;
-          border-radius: 50%;
-          opacity: 0;
-        }
+    .word letter {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 1em;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        opacity: 0;
       }
     }
-    // unify dot spacing
-    &.joiningScript .word.broken-joining {
-      letter {
-        width: 0.4em;
-      }
-    }
-    .word.broken-joining:not(.needs-wrap) {
-      white-space: nowrap;
+    &:not(.joiningScript) .word letter {
+      display: inline-block;
     }
 
-    &:not(.joiningScript) .word.typed,
-    &.joiningScript .word.broken-joining.typed {
+    // the letter shrinks into its dot. Joining script letters stay inline
+    // (joined, same width, wrapping) and can't be scaled, so their dot shrinks
+    .word.typed {
       letter {
         color: var(--bg-color);
         animation: typedEffectToDust 200ms ease-out 0ms 1 forwards !important;
@@ -435,19 +412,37 @@
         }
       }
     }
-
-    &:not(.joiningScript):not(.blind) {
-      .word letter.incorrect::after {
-        background: var(--c-dot--error);
+    // the joined letter hides at once; a copy of it shrinks instead, and the
+    // dot with it (`translate` centers them, the keyframes scale them)
+    &.joiningScript .word.typed letter {
+      color: transparent !important;
+      animation: none !important;
+      &::before,
+      &::after {
+        transform: none;
+        translate: -50% -50%;
+      }
+      &::before {
+        content: attr(data-char);
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        white-space: pre;
+        animation: typedEffectToDust 200ms ease-out 0ms 1 forwards;
+      }
+      &::after {
+        animation:
+          typedEffectFadeIn 100ms ease-in 100ms 1 forwards,
+          typedEffectToDust 200ms ease-out 0ms 1 forwards;
       }
     }
-    &.joiningScript:not(.blind) .word.broken-joining letter.incorrect::after {
+
+    &:not(.blind) .word letter.incorrect::after {
       background: var(--c-dot--error);
     }
 
     @media (prefers-reduced-motion) {
-      &:not(.joiningScript) .word.typed,
-      &.joiningScript .word.broken-joining.typed {
+      .word.typed {
         letter {
           animation: none !important;
           transform: scale(0.4);
@@ -456,6 +451,14 @@
             animation: none !important;
             opacity: 1;
           }
+        }
+      }
+      &.joiningScript .word.typed letter {
+        &::before {
+          animation: none;
+        }
+        &::after {
+          scale: 0.4;
         }
       }
     }
@@ -518,40 +521,15 @@
   }
 }
 
-#words.noErrorBorder {
+:is(#words, [data-ui-element="words"]).noErrorBorder {
   .word.error {
     text-shadow: none;
   }
 }
 
-#words.flipped.colorfulMode .word.error,
-#words.colorfulMode .word.error {
+:is(#words, [data-ui-element="words"]).flipped.colorfulMode .word.error,
+:is(#words, [data-ui-element="words"]).colorfulMode .word.error {
   border-bottom: 2px solid var(--colorful-error-color);
-}
-
-#wordsInput {
-  width: 0;
-  font-size: 1em;
-  height: 1em;
-  opacity: 0;
-  padding: 0;
-  margin: 0 auto;
-  border: none;
-  outline: none;
-  display: block;
-  resize: none;
-  position: absolute;
-  z-index: -1;
-  cursor: default;
-  pointer-events: none;
-  border-radius: 0;
-  caret-color: transparent;
-  overflow: hidden;
-  // if the text wraps, ctrl backspace will not work on firefox >:|
-  // and holy shit do not use white-space: nowrap here because the hellspawn that is safari
-  // is TRIMMING the value on focus when using that (and the input system relies on a leading space)
-  text-wrap-mode: nowrap;
-  contain: strict;
 }
 
 .pageTest {
@@ -560,43 +538,42 @@
   grid-template-rows: 1fr auto 1fr;
 }
 
-.pageTest {
-  #wordsWrapper {
-    position: relative;
-    overflow: visible clip;
-    &.tape {
-      overflow: hidden;
-      mask-image: linear-gradient(
-        90deg,
-        rgba(0, 0, 0, 0) 1%,
-        rgb(0, 0, 0) 10%,
-        rgb(0, 0, 0) 90%,
-        rgba(0, 0, 0, 0) 99%
-      );
-    }
-
-    --c-dot: var(--text-color);
-    --c-dot--error: var(--error-color);
+// every Words' wrapper, at the specificity of the test page's
+:is(.pageTest #wordsWrapper, [data-ui-element="wordsWrapper"]) {
+  position: relative;
+  overflow: visible clip;
+  &.tape {
+    overflow: hidden;
+    mask-image: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0) 1%,
+      rgb(0, 0, 0) 10%,
+      rgb(0, 0, 0) 90%,
+      rgba(0, 0, 0, 0) 99%
+    );
   }
+
+  --c-dot: var(--text-color);
+  --c-dot--error: var(--error-color);
 }
 
 /* funbox nospace */
 body.fb-nospace {
-  #words .word {
+  :is(#words, [data-ui-element="words"]) .word {
     margin: 0.5em 0;
   }
 }
 
 /* funbox underscore_spaces */
 body.fb-underscore-spaces {
-  #words .word {
+  :is(#words, [data-ui-element="words"]) .word {
     margin: 0.5em 0;
   }
 }
 
 /* funbox arrows */
 body.fb-arrows {
-  #words .word {
+  :is(#words, [data-ui-element="words"]) .word {
     margin: 0.5em 0;
     letter {
       margin: 0 0.25em;
