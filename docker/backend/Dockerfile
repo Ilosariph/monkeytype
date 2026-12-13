@@ -13,7 +13,7 @@ RUN npm i -g pnpm@11.21.0 && \
     npm run build
 
 #deploy (install all non-dev dependencies in a single node_module folder)
-RUN pnpm deploy --legacy --filter backend --prod /prod/backend
+RUN pnpm deploy --config.inject-workspace-packages=true --filter backend --prod /prod/backend
 
 #---------------------------------
 

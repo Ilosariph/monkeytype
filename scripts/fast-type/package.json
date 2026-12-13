@@ -1,0 +1,8 @@
+{
+  "name": "fast-type",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "^1"
+  }
+}

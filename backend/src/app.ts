@@ -18,9 +18,12 @@ const etagFn = createETagGenerator({ weak: true });
 function buildApp(): express.Application {
   const app = express();
 
-  app.use(urlencoded({ extended: true }));
-  app.use(json());
+  // cors first so body-parser errors (e.g. 413) still carry CORS headers
   app.use(cors({ exposedHeaders: [COMPATIBILITY_CHECK_HEADER] }));
+  app.use(urlencoded({ extended: true }));
+  // Fork change (charachorder): high wpm → large keySpacing/keyDuration arrays,
+  // default 100kb limit rejects results
+  app.use(json({ limit: "10mb" }));
   app.use(helmet());
 
   app.set("trust proxy", 1);

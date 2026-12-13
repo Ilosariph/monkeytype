@@ -418,11 +418,8 @@ function getOther(
     lines.push("afk detected");
   }
   if (details.invalid) {
-    const isWords10 = result.mode === "words" && result.mode2 === "10";
-    const isOutOfRange = (wpm: number): boolean =>
-      wpm < 0 ||
-      (wpm > 350 && result.mode !== "words" && result.mode2 !== "10") ||
-      (wpm > 420 && isWords10);
+    // Fork change (charachorder): no upper wpm limit
+    const isOutOfRange = (wpm: number): boolean => wpm < 0;
     const extra: string[] = [];
     if (isOutOfRange(result.wpm)) extra.push("wpm");
     if (isOutOfRange(result.rawWpm)) extra.push("raw");
