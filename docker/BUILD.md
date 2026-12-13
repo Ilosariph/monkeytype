@@ -11,7 +11,7 @@ From root directoy:
 
 ```
   docker login registry.example.com
-  ./docker/build-and-push.sh registry.example.com [tag]
+  ./docker/build-and-push.sh [--latest] registry.example.com [tag]
 ```
 
-Pushes `registry.example.com/monkeytype-backend` and `registry.example.com/monkeytype-frontend` (`:<tag>` and `:latest`, tag defaults to the git short sha). Set `PLATFORMS=linux/amd64,linux/arm64` for multi-arch builds. Redis and MongoDB use the stock Docker Hub images.
+Pushes `registry.example.com/monkeytype-backend` and `registry.example.com/monkeytype-frontend` as `:<tag>` (defaults to the git short sha). `:latest` is only updated with `--latest`, so test builds don't reach instances that pull `:latest`. Set `PLATFORMS=linux/amd64,linux/arm64` for multi-arch builds. Redis and MongoDB use the stock Docker Hub images.

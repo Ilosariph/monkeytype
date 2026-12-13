@@ -4,14 +4,15 @@
 # (see docker-compose.yml) and are not built here.
 #
 # Usage:
-#   docker/build-and-push.sh <registry> [tag]
+#   docker/build-and-push.sh [--latest] <registry> [tag]
 #
 # Examples:
-#   docker/build-and-push.sh registry.example.com
-#   docker/build-and-push.sh registry.example.com/myuser v1.2.3
+#   docker/build-and-push.sh registry.example.com some-test
+#   docker/build-and-push.sh --latest registry.example.com/myuser v1.2.3
 #
 # Images are pushed as <registry>/monkeytype-frontend:<tag> and
-# <registry>/monkeytype-backend:<tag>, plus :latest.
+# <registry>/monkeytype-backend:<tag>. With --latest they are also tagged
+# :latest (what production pulls), so leave it off for test builds.
 # tag defaults to the current git commit (short sha).
 #
 # Env:
@@ -21,8 +22,14 @@
 
 set -euo pipefail
 
+LATEST=false
+if [ "${1:-}" = "--latest" ]; then
+  LATEST=true
+  shift
+fi
+
 if [ $# -lt 1 ]; then
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
 fi
 
@@ -45,14 +52,17 @@ build_and_push() {
   local name="$1"
   shift
   local image="$REGISTRY/$name"
+  local tags=(--tag "$image:$TAG")
+  if $LATEST; then
+    tags+=(--tag "$image:latest")
+  fi
 
   echo "==> Building and pushing $image:$TAG ($PLATFORMS)"
   docker buildx build \
     ${BUILDER_ARGS[@]+"${BUILDER_ARGS[@]}"} \
     --platform "$PLATFORMS" \
     --file "$ROOT/docker/${name#monkeytype-}/Dockerfile" \
-    --tag "$image:$TAG" \
-    --tag "$image:latest" \
+    "${tags[@]}" \
     --push \
     "$@" \
     "$ROOT"
@@ -65,4 +75,8 @@ echo
 echo "Done. Pushed:"
 echo "  $REGISTRY/monkeytype-backend:$TAG"
 echo "  $REGISTRY/monkeytype-frontend:$TAG"
-echo "(both also tagged :latest)"
+if $LATEST; then
+  echo "(both also tagged :latest)"
+else
+  echo "(:latest not changed, pass --latest to update it)"
+fi
